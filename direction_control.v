@@ -57,12 +57,12 @@ reg current_direction; //down = 0; up = 1
 
 always @(*) begin
     case (current_stage)
-        3'd0: current_stage_hot = 5'b00001;
-        3'd1: current_stage_hot = 5'b00010;
-        3'd2: current_stage_hot = 5'b00100;
-        3'd3: current_stage_hot = 5'b01000;
-        3'd4: current_stage_hot = 5'b10000;
-        default: current_stage_hot = 5'b00000;
+        3'd0: current_stage_one_hot = 5'b00001;
+        3'd1: current_stage_one_hot = 5'b00010;
+        3'd2: current_stage_one_hot = 5'b00100;
+        3'd3: current_stage_one_hot = 5'b01000;
+        3'd4: current_stage_one_hot = 5'b10000;
+        default: current_stage_one_hot = 5'b00000;
     endcase
 end
 

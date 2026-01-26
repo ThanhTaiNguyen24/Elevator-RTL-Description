@@ -11,7 +11,8 @@ module counter_4s (
 
     reg [21:0] counter;
 
-    assign count_4s = (counter == 22'h3d0900) ? 1 : 0;
+    //assign count_4s = (counter == 22'h3d0900) ? 1 : 0;
+    assign count_4s = (counter == 22'd100) ? 1 : 0;
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin

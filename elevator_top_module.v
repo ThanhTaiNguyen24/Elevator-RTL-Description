@@ -105,7 +105,7 @@ module elevator_top (
         .up_req_reg(up_req_reg),
         .down_req_reg(down_req_reg),
         .inside_req_reg(inside_req_reg),
-        .impedent_reg(impedent_reg),
+        .impedent_req(impedent_reg),
         .fsm_active(fsm_active),
         .fsm_change(fsm_change),
         .fsm_close(fsm_close),
