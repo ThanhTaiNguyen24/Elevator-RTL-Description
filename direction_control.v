@@ -159,9 +159,19 @@ assign request_remain = |request_pending;
 
 reg [4:0] open_mask, open_request, open_dump;
 wire open_status;
-
+reg [2:0] stage_to_check;
 always @(*) begin
-    case(current_stage)
+    if (count_stage_en) begin
+        if (current_direction == 1) 
+            stage_to_check = current_stage + 3'd1;
+        else 
+            stage_to_check = current_stage - 3'd1; 
+    end else begin
+        stage_to_check = current_stage;
+    end
+end
+always @(*) begin
+    case(stage_to_check)
         3'b000: open_mask = 5'b00001;
         3'b001: open_mask = 5'b00010;
         3'b010: open_mask = 5'b00100;
