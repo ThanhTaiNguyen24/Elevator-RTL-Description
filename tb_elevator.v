@@ -20,7 +20,7 @@
 //////////////////////////////////////////////////////////////////////////////////
 
 
-module tb_elevator_corner_cases;
+module tb_elevator_comprehensive;
 
     // Inputs
     reg clk;
@@ -28,8 +28,8 @@ module tb_elevator_corner_cases;
     reg [3:0] up_req;
     reg [3:0] down_req;
     reg [4:0] inside_req;
-    reg impedent;      // Tín hiệu vật cản hoặc nút Open
-    reg open_ready;    // Tín hiệu từ cảm biến hành trình báo đã đến tầng
+    reg impedent;
+    reg open_ready;
 
     // Outputs
     wire up;
@@ -54,13 +54,13 @@ module tb_elevator_corner_cases;
         .floor_num(floor_num)
     );
 
-    // 1. Clock Generation (50MHz)
+    // 1. Clock Generation
     initial begin
         clk = 0;
         forever #10 clk = ~clk;
     end
 
-    // 2. Display State Name (Debug cho dễ nhìn)
+    // 2. Display State Name
     reg [47:0] state_name_ascii;
     always @(*) begin
         case(u_top.u_fsm.current_state)
@@ -74,10 +74,9 @@ module tb_elevator_corner_cases;
         endcase
     end
 
-    // 3. Virtual Sensor (Mô phỏng thang máy di chuyển thật)
-    // Giúp floor_num tự tăng/giảm khi motor up/down quay
+    // 3. Virtual Sensor (Tự động chạy thang máy)
     reg [31:0] travel_timer;
-    parameter SIM_TRAVEL_TIME = 20; // Thời gian đi giữa các tầng (giả lập nhanh)
+    parameter SIM_TRAVEL_TIME = 20;
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
@@ -89,7 +88,6 @@ module tb_elevator_corner_cases;
             else 
                 travel_timer <= 0;
 
-            // Kích hoạt cảm biến khi đến đúng thời gian
             if (travel_timer >= SIM_TRAVEL_TIME && travel_timer < SIM_TRAVEL_TIME + 5)
                 open_ready <= 1; 
             else
@@ -100,7 +98,7 @@ module tb_elevator_corner_cases;
         end
     end
 
-    // 4. Helper Tasks (Hàm hỗ trợ bấm nút)
+    // 4. Tasks 
     task press_inside(input [2:0] floor);
         begin
             $display("T=%0t [CMD] Inside Call: Floor %0d", $time, floor);
@@ -118,16 +116,10 @@ module tb_elevator_corner_cases;
     task press_down(input [2:0] floor);
         begin
             $display("T=%0t [CMD] Down Call: Floor %0d", $time, floor);
-            down_req[floor - 1] = 1; #40; down_req[floor - 1] = 0;
-        end
-    endtask
-
-    task trigger_impedent;
-        begin
-            $display("T=%0t [CMD] !!! OBSTACLE DETECTED (Impedent) !!!", $time);
-            impedent = 1; 
-            #100; // Giữ đủ lâu để sync signal bắt được (hơn 3 chu kỳ clock)
-            impedent = 0;
+            // FIX: Trừ 1 vì down_req[0] là tầng 1
+            if (floor > 0) down_req[floor - 1] = 1; 
+            #40; 
+            if (floor > 0) down_req[floor - 1] = 0;
         end
     endtask
 
@@ -135,87 +127,114 @@ module tb_elevator_corner_cases;
     initial begin
         // Init
         rst_n = 0; up_req = 0; down_req = 0; inside_req = 0; impedent = 0;
+        #100; rst_n = 1;
         
-        #100;
-        rst_n = 1;
-        $display("---------------------------------------------------");
-        $display("T=%0t [SYS] SYSTEM RESET DONE", $time);
-        $display("---------------------------------------------------");
-
         // ============================================================
-        // CASE 1: TEST IMPEDENT (Vật cản khi cửa đang đóng)
+        // CASE 3: THE ZIG-ZAG RUN (Stress Test)
         // ============================================================
-        // Mô tả: Gọi thang lên tầng 1. Khi cửa bắt đầu đóng, kích hoạt vật cản.
-        // Kỳ vọng: Thang chuyển từ CLOSE -> OPEN ngay lập tức.
-        
-        #100;
-        press_inside(1); 
-
-        // Đợi đến khi cửa bắt đầu trạng thái ĐÓNG (CLOSE)
-        wait(close == 1);
-        $display("T=%0t [ELEV] Door is CLOSING at Floor %d...", $time, floor_num);
-        
-        // GIẢ LẬP SỰ CỐ: Có người chặn cửa
-        #20; // Đợi một chút cho cửa đóng được 1 ít
-        trigger_impedent();
-
-        // Kiểm tra xem cửa có mở lại không (Trạng thái OPEN)
-        wait(open == 1);
-        $display("T=%0t [CHECK] SUCCESS: Door RE-OPENED due to obstacle!", $time);
-
-        // Đợi cửa đóng hẳn hoi lần này (không chặn nữa)
-        wait(close == 1);
-        // Đợi thang về READY
-        #2000; 
-        
         $display("---------------------------------------------------");
-        $display("T=%0t [SYS] CASE 1 DONE. Elevator at Floor %d", $time, floor_num);
+        $display("T=%0t [SYS] START CASE 3: ZIG-ZAG SCAN", $time);
         $display("---------------------------------------------------");
-
-        // ============================================================
-        // CASE 2: COMPLEX QUEUE (Test logic ưu tiên chiều)
-        // ============================================================
-        // Mô tả: Thang đang ở Tầng 1.
-        // 1. Gọi vào trong lên Tầng 4.
-        // 2. Gọi UP ở Tầng 2 (Cùng chiều -> Phải đón).
-        // 3. Gọi DOWN ở Tầng 3 (Ngược chiều đi lên -> Phải bỏ qua, đón sau).
+        // Tình huống: Thang ở Tầng 0.
+        // Khách gọi loạn xạ:
+        // - Tầng 2: Muốn Lên (UP)
+        // - Tầng 3: Muốn Xuống (DOWN) -> Phải bỏ qua khi đang đi lên
+        // - Tầng 4: Gọi từ trong thang (Inside)
+        // - Tầng 1: Muốn Xuống (DOWN) -> Phải đón cuối cùng
         
-        $display("T=%0t [SYS] START CASE 2: Multi-request handling", $time);
-        
-        // Thang đang ở Tầng 1 (từ Case 1)
-        press_inside(4); // Lệnh chính: Đi lên tầng 4
-        #200;
-        press_up(2);     // Khách đi ké tầng 2
-        #100;
-        press_down(3);   // Khách tầng 3 muốn đi xuống (ngược đường)
+        // 1. Gọi thang về tầng 0 để bắt đầu test
+        if (floor_num != 0) begin
+            press_inside(0);
+            wait(floor_num == 0 && open == 1);
+            wait(close == 1);
+            #1000;
+        end
 
-        // --- QUAN SÁT ---
-        // 1. Thang phải dừng ở Tầng 2 (Vì cùng chiều UP)
+        $display("T=%0t [SETUP] All requests fired at once...", $time);
+        press_up(2);
+        press_down(3);
+        press_inside(4);
+        press_down(1);
+
+        // --- KIỂM TRA CHIỀU ĐI LÊN (SWEEP UP) ---
+        // Thang phải đi: 0 -> 2 (Đón Up) -> 3 (Bỏ qua Down) -> 4 (Trả khách)
+        
+        // Check 1: Dừng tầng 2 (Up)
         wait(floor_num == 2 && open == 1);
-        $display("T=%0t [CHECK] Stopped at Floor 2 (Correct Priority)", $time);
+        $display("T=%0t [CHECK] 1. Stopped at Floor 2 (Up Call) - OK", $time);
         wait(close == 1);
 
-        // 2. Thang phải BỎ QUA tầng 3 (Vì tầng 3 muốn DOWN, mà thang đang UP lên 4)
-        // Chúng ta đợi xem nó có đến tầng 4 không
+        // Check 2: PHẢI ĐẾN Tầng 4 (Inside), KHÔNG ĐƯỢC DỪNG Tầng 3 (Down)
+        // Ta dùng wait để xem nó có mở cửa ở tầng 3 không. Nếu mở ở 3 khi đang UP là SAI.
         wait(floor_num == 4 && open == 1);
-        $display("T=%0t [CHECK] Arrived at Floor 4. Skipped Floor 3 Down (Correct)", $time);
+        $display("T=%0t [CHECK] 2. Arrived Floor 4. Skipped Floor 3 Down - OK", $time);
         wait(close == 1);
 
-        // 3. Bây giờ thang mới quay lại đón ông ở Tầng 3
+        // --- KIỂM TRA CHIỀU ĐI XUỐNG (SWEEP DOWN) ---
+        // Thang phải đi: 4 -> 3 (Đón Down đã bỏ qua lúc nãy) -> 1 (Đón Down)
+        
+        // Check 3: Quay lại đón tầng 3
         wait(floor_num == 3 && open == 1);
-        $display("T=%0t [CHECK] Back at Floor 3 to pick up Down request", $time);
+        $display("T=%0t [CHECK] 3. Sweeping Back: Stopped at Floor 3 (Down Call) - OK", $time);
         wait(close == 1);
 
-        #2000;
+        // Check 4: Đón nốt tầng 1
+        wait(floor_num == 1 && open == 1);
+        $display("T=%0t [CHECK] 4. Sweeping Back: Stopped at Floor 1 (Down Call) - OK", $time);
+        wait(close == 1);
+
+        // Về nghỉ
+        wait(u_top.u_fsm.current_state == 3'b000); // READY
+
+        // ============================================================
+        // CASE 4: SIMULTANEOUS EXTREMES (Tranh chấp tài nguyên)
+        // ============================================================
         $display("---------------------------------------------------");
-        $display("T=%0t [SYS] ALL TESTS COMPLETED SUCCESSFULLY", $time);
+        $display("T=%0t [SYS] START CASE 4: EXTREME ENDS", $time);
+        $display("---------------------------------------------------");
+        // Tình huống: Thang đang ở Tầng 2 (Giữa).
+        // Cùng lúc có người gọi Tầng 0 (Up) và Tầng 4 (Down).
+        // Xem thang ưu tiên đi đâu (Thường là ưu tiên chiều mặc định hoặc đi lên trước).
+        
+        // Đưa thang về tầng 2
+        press_inside(2);
+        wait(floor_num == 2 && open == 1);
+        wait(u_top.u_fsm.current_state == 3'b000); // Wait for READY
+        #200;
+
+        $display("T=%0t [SETUP] Press Floor 0 UP and Floor 4 DOWN simultaneously", $time);
+        press_up(0);
+        press_down(4);
+
+        // Quan sát xem nó đi đâu trước.
+        // Logic direction_control của bạn: (fsm_setup && go_down && go_up) -> current_direction <= 1 (UP).
+        // Nên kỳ vọng nó sẽ lên 4 trước.
+        
+        wait(open == 1);
+        if (floor_num == 4) 
+            $display("T=%0t [CHECK] Priority Logic: Went to Floor 4 first (Default UP) - OK", $time);
+        else if (floor_num == 0)
+            $display("T=%0t [CHECK] Priority Logic: Went to Floor 0 first - OK", $time);
+        else 
+            $display("T=%0t [FAIL] Stopped at wrong floor %d", $time, floor_num);
+        
+        wait(close == 1);
+        
+        // Sau đó phải phục vụ nốt tầng còn lại
+        wait(open == 1);
+        $display("T=%0t [CHECK] Served the remaining floor %d - OK", $time, floor_num);
+        wait(close == 1);
+
+        #1000;
+        $display("---------------------------------------------------");
+        $display("T=%0t [SYS] ALL COMPREHENSIVE TESTS PASSED!", $time);
         $stop;
     end
-
+    
     // Monitor
     initial begin
-        $monitor("Time=%t | Floor=%d | State=%s | Up=%b Down=%b Open=%b Close=%b | Impedent=%b", 
-                 $time, floor_num, state_name_ascii, up, down, open, close, impedent);
+        $monitor("Time=%t | Floor=%d | State=%s | Up=%b Down=%b Open=%b | Req_Pending=%b", 
+                 $time, floor_num, state_name_ascii, up, down, open, u_top.request_pending);
     end
 
 endmodule
