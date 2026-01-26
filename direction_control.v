@@ -49,11 +49,27 @@ always @(posedge clk or negedge rst_n) begin
     end
 end
 //=====================================================================
+// 		                CURRENT STAGE COUNT
+//=====================================================================
+reg [2:0] current_stage;
+reg current_direction; //down = 0; up = 1
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        current_stage <= 3'b0;
+
+    end else begin
+        if (fsm_active & count_stage_en) begin
+            if (current_direction) current_stage <= current_stage + 3'b001;
+            else current_stage <= current_stage - 3'b001;
+        end else current_stage <= current_stage;
+    end
+end
+//=====================================================================
 // 		                CURRENT DIRECTION CONTROL
 //=====================================================================
 wire go_up, go_down, go_up_inside, go_down_inside;
 reg [4:0] current_stage_one_hot;
-reg current_direction; //down = 0; up = 1
+
 
 always @(*) begin
     case (current_stage)
@@ -89,22 +105,7 @@ always @(posedge clk or negedge rst_n) begin
 
     end
 end
-//=====================================================================
-// 		                CURRENT STAGE COUNT
-//=====================================================================
-reg [2:0] current_stage;
 
-always @(posedge clk or negedge rst_n) begin
-    if (!rst_n) begin
-        current_stage <= 3'b0;
-
-    end else begin
-        if (fsm_active & count_stage_en) begin
-            if (current_direction) current_stage <= current_stage + 3'b001;
-            else current_stage <= current_stage - 3'b001;
-        end else current_stage <= current_stage;
-    end
-end
 
 //=====================================================================
 // 		                MASK FOR NONACTIVE REQUEST
@@ -112,6 +113,7 @@ end
 reg [4:0] mask;
 
 always @(*)begin
+    mask = 5'b00000;
     if (current_direction) begin
         case(current_stage)
             3'd0: mask = 5'b11110;
@@ -119,6 +121,7 @@ always @(*)begin
             3'd2: mask = 5'b11000;
             3'd3: mask = 5'b10000;
             3'd4: mask = 5'b00000;
+            default: mask = 5'b00000;
         endcase
     end else if (!current_direction) begin
         case(current_stage)
@@ -127,8 +130,9 @@ always @(*)begin
             3'd2: mask = 5'b00011;
             3'd3: mask = 5'b00111;
             3'd4: mask = 5'b01111;
+            default: mask = 5'b00000;
         endcase
-    end else mask = mask;
+    end
 end
 
 //=====================================================================
@@ -136,7 +140,7 @@ end
 //=====================================================================
 
 reg [4:0] request_reg; 
-wire request_service;
+wire [4:0] request_service;
 
 always @(*) begin
     if (current_direction)
@@ -182,8 +186,10 @@ wire clear_req, up_clear_dump, down_clear_dump;
 
 assign request = |({1'b0, up_req_reg} | {down_req_reg, 1'b0} | inside_req_reg);
 assign clear_req = open_end | (open_enable & fsm_close);
-assign up_clear_dump = (clear_req & current_direction) | (!current_direction & fsm_change);
-assign down_clear_dump = (clear_req & !current_direction) | (current_direction & fsm_change);
+//assign up_clear_dump = (clear_req & current_direction) | (!current_direction & fsm_change);
+//assign down_clear_dump = (clear_req & !current_direction) | (current_direction & fsm_change);
+assign up_clear_dump = (clear_req & current_direction); 
+assign down_clear_dump = (clear_req & !current_direction);
 always @(*) begin
     up_req_clear[0] = (current_stage == 3'd0) ? up_clear_dump : 1'b0;
     up_req_clear[1] = (current_stage == 3'd1) ? up_clear_dump : 1'b0;
@@ -195,11 +201,24 @@ always @(*) begin
     down_req_clear[2] = (current_stage == 3'd3) ? down_clear_dump : 1'b0;
     down_req_clear[3] = (current_stage == 3'd4) ? down_clear_dump : 1'b0;
 
-    inside_req_clear[0] = (current_stage == 3'd0) ? clear_req | (fsm_change & !request) : fsm_change & !request;
-    inside_req_clear[1] = (current_stage == 3'd1) ? clear_req | (fsm_change & !request) : fsm_change & !request;
-    inside_req_clear[2] = (current_stage == 3'd2) ? clear_req | (fsm_change & !request) : fsm_change & !request;
-    inside_req_clear[3] = (current_stage == 3'd3) ? clear_req | (fsm_change & !request) : fsm_change & !request;
-    inside_req_clear[4] = (current_stage == 3'd4) ? clear_req | (fsm_change & !request) : fsm_change & !request;
+//    inside_req_clear[0] = (current_stage == 3'd0) ? clear_req | (fsm_change & !request) : fsm_change & !request;
+//    inside_req_clear[1] = (current_stage == 3'd1) ? clear_req | (fsm_change & !request) : fsm_change & !request;
+//    inside_req_clear[2] = (current_stage == 3'd2) ? clear_req | (fsm_change & !request) : fsm_change & !request;
+//    inside_req_clear[3] = (current_stage == 3'd3) ? clear_req | (fsm_change & !request) : fsm_change & !request;
+//    inside_req_clear[4] = (current_stage == 3'd4) ? clear_req | (fsm_change & !request) : fsm_change & !request;
+    if (fsm_change) begin       
+        inside_req_clear = 5'b11111; 
+    end else begin           
+        inside_req_clear = 5'b00000; // Mặc định không xóa
+        case(current_stage)
+            3'd0: inside_req_clear[0] = clear_req;
+            3'd1: inside_req_clear[1] = clear_req;
+            3'd2: inside_req_clear[2] = clear_req;
+            3'd3: inside_req_clear[3] = clear_req;
+            3'd4: inside_req_clear[4] = clear_req;
+            default: inside_req_clear = 5'b00000;
+        endcase
+    end
 end
 
 //=====================================================================

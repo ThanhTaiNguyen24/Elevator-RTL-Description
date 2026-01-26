@@ -12,7 +12,7 @@ module counter_4s (
     reg [21:0] counter;
 
     //assign count_4s = (counter == 22'h3d0900) ? 1 : 0;
-    assign count_4s = (counter == 22'd100) ? 1 : 0;
+    assign count_4s = (counter == 22'd20) ? 1 : 0;
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
@@ -31,7 +31,6 @@ module counter_4s (
                 end
             end else if (fsm_open) begin
                 if (count_4s) begin
-                    counter <= 22'd0;
                     open_end <= 1;
                 end else begin
                     counter <= counter + 22'd1;

@@ -53,6 +53,8 @@ always @(*) begin
                 next_state = OPEN;
             else if (~request)
                 next_state = READY;
+            else if (request_pending == 0) 
+                next_state = CHANGE;
             else
                 next_state = ACTIVE;
         end
@@ -78,6 +80,8 @@ always @(*) begin
                 next_state = SETUP;
             else if (!request)
                 next_state = READY;  
+            else
+                next_state = SETUP;
         end
         default: next_state = READY;
     endcase
